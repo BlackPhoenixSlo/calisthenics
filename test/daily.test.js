@@ -23,7 +23,7 @@ test('reminds once at the chosen time, once more in the evening, and never after
   assert.equal(due(state('20:00'), [], at(20, 30)), null)
   assert.equal(due(state(null), [], at(20, 30)), null)
   assert.equal(due(state('18:00', [{ date: '2026-12-28' }]), [], at(18, 0)), null)
-  assert.equal(due(state('18:00', [{ date: '2026-12-28', seconds: 0 }]), [], at(18, 0)), '2026-12-28 18:00')
+  assert.equal(due(state('18:00', [{ date: '2026-12-28', seconds: 0 }]), [], at(18, 0)), null)
   assert.equal(due(state('18:00', [{ date: '2026-12-27' }]), [], at(18, 0)), '2026-12-28 18:00')
 })
 

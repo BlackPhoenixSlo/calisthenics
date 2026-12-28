@@ -1,4 +1,4 @@
-import { MIN_SECONDS, overview, record } from '/lib/plan.js'
+import { overview, record } from '/lib/plan.js'
 
 const $ = id => document.getElementById(id)
 let data
@@ -364,8 +364,7 @@ function finish() {
   wake?.release()
   wake = null
   const secs = Math.round(s.trained / 1000)
-  if (secs < MIN_SECONDS) return show('home')
-  $('finish-time').textContent = `You trained for ${plural(Math.round(secs / 60), 'minute')}.`
+  $('finish-time').textContent = `You trained for ${secs < 60 ? plural(secs, 'second') : plural(Math.round(secs / 60), 'minute')}.`
   $('finish-error').textContent = ''
   say('done')
   show('finish')
