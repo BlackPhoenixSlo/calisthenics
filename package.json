@@ -1,0 +1,7 @@
+{
+  "name": "calisthenics",
+  "private": true,
+  "type": "module",
+  "bin": { "cali": "bin/cali.js" },
+  "scripts": { "start": "node server.js", "test": "node --test" }
+}
