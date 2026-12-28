@@ -1,6 +1,6 @@
 # Calisthenics
 
-A 10-20 minute bodyweight session every day, with 3D demos, a voice timer, daily reminders and a Claude coach. Works offline on your phone. No npm dependencies.
+A 10-20 minute bodyweight session every day, with 3D demos, music, a voice timer, daily reminders and a Claude coach. Works offline on your phone. No npm dependencies.
 
 <img src="docs/home.png" width="260" alt="Today's plan"> <img src="docs/session.png" width="260" alt="A session with the 3D demo and timer">
 
@@ -38,6 +38,7 @@ Settings and log live in `data/state.json`, which is not in git.
 - `public/moves.js` choreography, `public/figure.js` pose engine and scene. After changing a move, its image in `public/thumbs` does not update by itself.
 - `lib/push.js` sends an empty web push at the time in Settings, and again at 20:30 if you have not trained. `public/sw.js` writes the text. An iPhone needs the app on its Home Screen.
 - `public/sw.js` keeps the whole app on the phone (not the videos). Unsent sessions wait in `localStorage` until there is a connection.
+- Sound (Settings): iPhones either play over silent mode or mix with other apps' music, never both, so the app offers each.
 - `tools/voice.py` records `public/voice`. Run it again after changing a name or cue.
 - `node --test` runs the tests.
 
@@ -46,4 +47,5 @@ Settings and log live in `data/state.json`, which is not in git.
 - Athlete: Microsoft Rocketbox `Sports_Male_04` (MIT, see `public/athlete.LICENSE.md`).
 - `public/vendor/three.js`: three.js 0.188 with GLTFLoader (MIT).
 - Font: Rethink Sans (OFL, see `public/fonts/OFL.txt`). Voice: Kokoro (Apache 2.0).
+- Music (CC0): "Let the Games Begin", "Winning the Race" and "200% Production" by section31, from OpenGameArt.
 - Real-person demos are embedded from YouTube and belong to their creators.

@@ -86,7 +86,7 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 #reminder input { font: inherit; color: inherit; background: var(--black); border: 0; border-radius: 12px; min-height: 52px; min-width: 0; padding: 0 14px; -webkit-appearance: none; }
 #reminder button { background: var(--bone); color: var(--black); border-radius: 12px; font-weight: 700; }
 #reminder button.on { background: var(--black); color: var(--bone); }
-#notify-help { margin-top: 8px; font-size: 15px; }
+#notify-help, #sound-help { margin-top: 8px; font-size: 15px; }
 .swap { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .swap button { text-decoration: underline; flex: none; }
 #chat:empty { display: none; }

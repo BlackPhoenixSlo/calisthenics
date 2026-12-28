@@ -72,7 +72,7 @@ function render() {
   const row = id => el('li', {}, el('button', { onclick: () => showDemo(id) }, shot(id), el('span', {}, el('b', { textContent: move(id).name }), el('small', { textContent: move(id).cue }))))
   $('moves').replaceChildren(...plan.main.map(row))
   $('extras').replaceChildren(...[...new Set([...plan.warm, ...plan.cool])].map(row))
-  for (const seg of document.querySelectorAll('.seg')) for (const b of seg.children) b.ariaPressed = String(String(settings[seg.dataset.key]) === b.dataset.v)
+  for (const seg of document.querySelectorAll('.seg[data-key]')) for (const b of seg.children) b.ariaPressed = String(String(settings[seg.dataset.key]) === b.dataset.v)
   if (document.activeElement !== $('remind')) $('remind').value = settings.remind ?? ''
   $('swaps').replaceChildren(...Object.entries(settings.swaps).map(([from, to]) =>
     el('div', { className: 'swap' }, el('span', { textContent: `${move(to).name} instead of ${move(from).name.toLowerCase()}` }),
@@ -83,7 +83,7 @@ async function change(body) {
   $('settings-error').textContent = ''
   try { use(await api('/api/settings', body)) } catch (e) { $('settings-error').textContent = e.message }
 }
-for (const seg of document.querySelectorAll('.seg')) seg.onclick = e => {
+for (const seg of document.querySelectorAll('.seg[data-key]')) seg.onclick = e => {
   if (e.target.dataset.v) change({ [seg.dataset.key]: JSON.parse(e.target.dataset.v) })
 }
 
@@ -253,7 +253,47 @@ $('ask').onsubmit = async e => {
 
 // Sound and screen
 
-let audio, wake
+// 'app' plays our music, 'voice' plays none, 'own' leaves room for another app's music.
+let sound = localStorage.sound ?? 'app'
+let audio, wake, closing
+function openAudio() {
+  stopAudio()
+  // iPhone: 'playback' is heard in silent mode but stops other apps. 'ambient' mixes with them but silent mode mutes it. No mode does both.
+  if (navigator.audioSession) navigator.audioSession.type = sound === 'own' ? 'ambient' : 'playback'
+  audio = new AudioContext()
+  audio.resume()
+  if (sound === 'app') playMusic()
+}
+function stopAudio() {
+  clearTimeout(closing)
+  turn++
+  speaking = []
+  audio?.close()
+  audio = music = null
+  if (navigator.audioSession) navigator.audioSession.type = 'auto'
+}
+
+const TRACKS = 3, LOUD = .4, DUCKED = .13
+let music
+async function playMusic() {
+  const mine = audio
+  const gain = music = audio.createGain()
+  gain.gain.value = LOUD
+  gain.connect(audio.destination)
+  // One track decoded at a time: each is about 25 MB in memory.
+  for (let n = Math.floor(Math.random() * TRACKS), failed = 0; audio === mine && failed < TRACKS; n++) {
+    const buffer = await load(`/music/${n % TRACKS + 1}.mp3`).catch(() => null)
+    if (audio !== mine) return
+    if (!buffer) { failed++; continue }
+    failed = 0
+    const source = mine.createBufferSource()
+    source.buffer = buffer
+    source.connect(gain)
+    source.start()
+    await new Promise(done => { source.onended = done })
+  }
+}
+const level = (to, at, over) => music?.gain.setTargetAtTime(to, at, over)
 function beep(freq, ms) {
   const o = audio.createOscillator(), g = audio.createGain()
   o.frequency.value = freq
@@ -262,9 +302,9 @@ function beep(freq, ms) {
   o.connect(g).connect(audio.destination)
   o.start(); o.stop(audio.currentTime + ms / 1000)
 }
-// Recorded lines through the same AudioContext as the beeps: iOS speech would stop the user's music.
 const lines = {}
-const line = name => lines[name] ??= fetch(`/voice/${name}.mp3`).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer() }).then(b => audio.decodeAudioData(b))
+const load = path => fetch(path).then(r => { if (!r.ok) throw new Error(path); return r.arrayBuffer() }).then(b => audio.decodeAudioData(b))
+const line = name => lines[name] ??= load(`/voice/${name}.mp3`)
   .catch(() => { delete lines[name]; return null })
 let speaking = []
 function hush() {
@@ -278,6 +318,8 @@ async function say(...names) {
   const buffers = await Promise.all(names.map(line))
   if (mine !== turn) return
   let at = audio.currentTime
+  music?.gain.cancelScheduledValues(at)
+  level(DUCKED, at, .05)
   for (const buffer of buffers) if (buffer) {
     const n = audio.createBufferSource()
     n.buffer = buffer
@@ -286,6 +328,7 @@ async function say(...names) {
     speaking.push(n)
     at += buffer.duration
   }
+  level(LOUD, at, .3)
 }
 async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen') } catch { /* battery saver refuses; the timer still runs */ } }
 
@@ -293,10 +336,7 @@ async function keepAwake() { try { wake = await navigator.wakeLock?.request('scr
 
 let s
 function start() {
-  // Mix with the user's music instead of stopping it (Safari only; others mix already).
-  if (navigator.audioSession) navigator.audioSession.type = 'ambient'
-  audio ??= new AudioContext()
-  audio.resume()
+  openAudio()
   const { steps } = data.plan
   const phases = [{ step: 0, rest: true, secs: 8 }]
   steps.forEach((x, i) => {
@@ -314,6 +354,7 @@ function start() {
 
 function enter(i) {
   if (i >= s.phases.length) return finish()
+  audio.resume()
   const p = s.phases[i]
   const step = s.steps[p.step], e = move(step.id)
   Object.assign(s, { at: i, left: p.secs * 1000, last: Date.now(), shown: null, paused: false })
@@ -354,21 +395,51 @@ function setPaused(on) {
   s.paused = on
   s.last = Date.now()
   $('pause').textContent = on ? 'Resume' : 'Pause'
-  if (on) { sessionScreen.pause(); turn++; hush() } else sessionScreen.play(s.steps[s.phases[s.at].step].id)
+  if (on) {
+    sessionScreen.pause()
+    turn++; hush()
+    level(LOUD, audio.currentTime, .3)
+    audio.suspend()
+  } else {
+    audio.resume()
+    sessionScreen.play(s.steps[s.phases[s.at].step].id)
+  }
 }
 
 function finish() {
   clearInterval(s.tick)
   sessionScreen.stop()
-  turn++; hush()
+  audio.resume()
   wake?.release()
   wake = null
   const secs = Math.round(s.trained / 1000)
   $('finish-time').textContent = `You trained for ${secs < 60 ? plural(secs, 'second') : plural(Math.round(secs / 60), 'minute')}.`
   $('finish-error').textContent = ''
   say('done')
+  closing = setTimeout(stopAudio, 10_000)
   show('finish')
 }
+
+// Picking a sound plays it, so you know what you will hear.
+const SOUND_HELP = {
+  app: 'Music and voice, also in silent mode. Stops music from other apps.',
+  voice: 'Only the voice, also in silent mode. Stops music from other apps.',
+  own: 'Start your music first. It keeps playing under the voice. Turn silent mode off, or your iPhone mutes the voice.',
+}
+function showSound() {
+  for (const b of $('sound').children) b.ariaPressed = String(b.dataset.v === sound)
+  $('sound-help').textContent = SOUND_HELP[sound]
+}
+$('sound').onclick = e => {
+  if (!e.target.dataset.v) return
+  localStorage.sound = sound = e.target.dataset.v
+  showSound()
+  openAudio()
+  say('get-ready', `name-${data.plan.main[0]}`)
+  closing = setTimeout(stopAudio, 8000)
+}
+$('settings').addEventListener('close', stopAudio)
+showSound()
 
 $('start').onclick = start
 $('pause').onclick = () => setPaused(!s.paused)
@@ -382,10 +453,11 @@ $('back').onclick = () => {
   enter(Math.max(0, i))
 }
 $('quit').onclick = finish
-$('discard').onclick = () => show('home')
+$('discard').onclick = () => { stopAudio(); show('home') }
 for (const b of document.querySelectorAll('[data-rate]')) b.onclick = () => {
   const session = { id: crypto.randomUUID(), date: data.plan.date, rating: b.dataset.rate, seconds: Math.round(s.trained / 1000) }
   localStorage.unsent = JSON.stringify([...stored('unsent', []), session])
+  stopAudio()
   use(stored('state'))
   show('home')
   refresh()
@@ -394,7 +466,7 @@ for (const b of document.querySelectorAll('[data-rate]')) b.onclick = () => {
 const refresh = () => sync().catch(e => { $('fatal').textContent = data ? '' : e.message })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return
-  if (!$('session').hidden) { keepAwake(); audio.resume() }
+  if (!$('session').hidden) { keepAwake(); if (!s.paused) audio.resume() }
   else if (!$('home').hidden) refresh()
 })
 addEventListener('online', () => { if ($('session').hidden) refresh() })

@@ -39,7 +39,7 @@ const version = createHash('sha256')
 for (const f of FILES.values()) version.update(readFileSync(f))
 const WORKER = readFileSync(join(PUBLIC, 'sw.js'), 'utf8').replace('__VERSION__', version.digest('hex').slice(0, 16)).replace('__FILES__', JSON.stringify(cached))
 // Big files that rarely change; everything else is revalidated on each load.
-const CACHED = /^\/(vendor|thumbs|voice|fonts)\/|\.glb$/
+const CACHED = /^\/(vendor|thumbs|voice|music|fonts)\/|\.glb$/
 const POSTS = {
   '/api/settings': b => { changeSettings(b); return view() },
   '/api/done': b => { logSession(b); return view() },
